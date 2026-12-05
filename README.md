@@ -1,7 +1,7 @@
 # 🛒 HỆ THỐNG QUẢN LÝ SIÊU THỊ MINI (MINISUPERMARKET SYSTEM)
 
 **Môn học:** Lập trình Ứng dụng .NET Core (Mã môn: 229162)  
-**Bài thực hành:** Buổi 1 – Xây dựng RESTful Web API (In-Memory) và kết nối WinForms Client (CRUD)
+**Bài thực hành:** Buổi 1 và Buổi 2 – RESTful Web API, WinForms Client, JWT, phân quyền và validation
 
 ## 🏗️ 1. Mô hình kiến trúc hệ thống
 
@@ -16,21 +16,22 @@ Solution gồm hai project riêng biệt theo mô hình Client–Server:
 - **MiniSupermarket.API:** target framework `net11.0` (.NET 11).
 - **MiniSupermarket.WinForms:** target framework `net8.0-windows` (.NET 8 Windows Forms).
 - Backend: ASP.NET Core Web API, Controllers, In-Memory `List<T>`, LINQ.
-- API documentation/testing: Swagger UI với `Swashbuckle.AspNetCore`.
-- Client: Windows Forms, `System.Net.Http.Json`.
-- SDK có trên môi trường phát triển: .NET SDK `11.0.100`.
+- API documentation/testing: Swagger UI với `Swashbuckle.AspNetCore` và Bearer authentication.
+- Bảo mật API: JWT Bearer, role-based authorization (`Admin`, `Cashier`) và Data Annotations.
+- Client: Windows Forms, `System.Net.Http.Json`, `SessionManager` và `ApiClientService`.
 
 > Lưu ý: hai project hiện không cùng target framework. API đang dùng .NET 11; WinForms đang dùng .NET 8. Không nên ghi cả solution là .NET 8. Máy build/chạy API cần có SDK tương thích với `net11.0`; máy chạy WinForms cần .NET 8 Desktop Runtime.
 
 ## 📂 3. Cấu trúc Solution
 
-Solution hiện tại là `Mini-SuperMarket-NguyenAnhPhat.slnx`:
+Solution hiện tại là `Mini-SuperMarket-NguyenAnhPhat.slnx`, nằm ở thư mục gốc repository:
 
 ```text
-D:\MiniSupermarket.API\
+Mini-SuperMarket-NguyenAnhPhat/
 ├── Mini-SuperMarket-NguyenAnhPhat.slnx
 ├── MiniSupermarket.API/
 │   ├── Controllers/
+│   │   ├── AuthController.cs
 │   │   ├── CategoriesController.cs
 │   │   ├── CustomersController.cs
 │   │   └── WeatherForecastController.cs
@@ -42,10 +43,13 @@ D:\MiniSupermarket.API\
 │   ├── MiniSupermarket.API.csproj
 │   └── Program.cs
 ├── MiniSupermarket.WinForms/
+│   ├── FormLogin.cs
+│   ├── FormLogin.Designer.cs
 │   ├── FormCategoryManagement.cs
 │   ├── FormCategoryManagement.Designer.cs
 │   ├── FormCustomerManagement.cs
 │   ├── FormCustomerManagement.Designer.cs
+│   ├── SessionManager.cs
 │   ├── Form1.cs                         # Form mặc định, hiện không được khởi chạy
 │   ├── MiniSupermarket.WinForms.csproj
 │   └── Program.cs
@@ -54,11 +58,33 @@ D:\MiniSupermarket.API\
 
 ### Các phân hệ
 
-- **Categories:** đọc toàn bộ/đọc theo ID, tìm kiếm theo tên, thêm, cập nhật và xóa.
-- **Customers:** đọc toàn bộ/đọc theo ID, tìm kiếm theo tên hoặc số điện thoại, thêm, cập nhật và xóa. API từ chối số điện thoại trùng khi tạo khách hàng bằng HTTP `409 Conflict`.
-- Dữ liệu hiện lưu trong RAM. Dữ liệu thay đổi sẽ mất khi API khởi động lại; chưa tích hợp SQL Server hoặc Entity Framework Core.
+- **Đăng nhập:** `POST /api/auth/login` cấp JWT cho tài khoản mẫu `admin` hoặc `cashier` (mật khẩu mẫu: `123456`).
+- **Categories:** mọi endpoint yêu cầu JWT hợp lệ; `admin-dashboard` chỉ dành cho Admin, `staff-pos` dành cho Admin và Cashier.
+- **Customers:** đọc/tìm kiếm/thêm/sửa dành cho Admin và Cashier; xóa chỉ dành cho Admin. Model kiểm tra tên, số điện thoại, địa chỉ và điểm thưởng bằng Data Annotations. API từ chối số điện thoại trùng khi tạo khách hàng bằng HTTP `409 Conflict`.
+- Dữ liệu nghiệp vụ hiện lưu trong RAM. Dữ liệu thay đổi sẽ mất khi API khởi động lại; chưa tích hợp SQL Server hoặc Entity Framework Core.
 
 ## 🚀 4. Chạy và kiểm thử
+
+### Cấu hình khóa JWT cho máy phát triển
+
+Khóa ký JWT được lưu bằng .NET User Secrets, không nằm trong source control. Tài liệu yêu cầu khóa bí mật có tối thiểu 256 bit; trên máy mới tạo khóa ngẫu nhiên và lưu bằng lệnh:
+
+```powershell
+$bytes = New-Object byte[] 48
+$rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+$rng.GetBytes($bytes)
+$secret = [Convert]::ToBase64String($bytes)
+$rng.Dispose()
+dotnet user-secrets set "JwtSettings:Secret" $secret --project .\MiniSupermarket.API\MiniSupermarket.API.csproj
+```
+
+### Cách thực hiện Buổi 2: JWT, xác thực và phân quyền
+
+1. Cài các gói `Microsoft.AspNetCore.Authentication.JwtBearer` và `System.IdentityModel.Tokens.Jwt` cho project API. Các package đã được khai báo trong `.csproj`.
+2. `AuthController` cung cấp `POST /api/auth/login`. Tài khoản mẫu `admin` / `123456` nhận role `Admin`; `cashier` / `123456` nhận role `Cashier`.
+3. API xác minh JWT trong middleware. Thứ tự phải là `UseAuthentication()` trước `UseAuthorization()`. `CategoriesController` yêu cầu JWT; `admin-dashboard` chỉ dành cho Admin và `staff-pos` dành cho Admin/Cashier.
+4. `CustomersController` yêu cầu role Admin hoặc Cashier cho xem/tìm kiếm/thêm/sửa; riêng DELETE yêu cầu Admin. `Customer.cs` kiểm tra tên 2–100 ký tự, số điện thoại 10 chữ số bắt đầu bằng 0, địa chỉ tối đa 250 ký tự và điểm thưởng từ 0 đến 1.000.000.
+5. Khóa ký JWT không lưu trong repository. Trên máy phát triển mới, tạo khóa ngẫu nhiên và lưu bằng .NET User Secrets theo lệnh ở mục **Cấu hình khóa JWT** bên dưới.
 
 ### Chạy Backend và kiểm tra Swagger
 
@@ -68,21 +94,27 @@ D:\MiniSupermarket.API\
    - HTTPS: `https://localhost:7259`
    - HTTP: `http://localhost:5008`
 4. Swagger không tự mở trình duyệt trong cấu hình hiện tại. Mở thủ công `https://localhost:7259/swagger`.
-5. Trong Swagger, kiểm tra các endpoint Categories và Customers. Với Customers, có thể thử tạo khách hàng trùng số điện thoại để xác nhận phản hồi `409 Conflict`.
+5. Kiểm tra xác thực: gọi `GET /api/categories` khi chưa Authorize; kết quả mong đợi là `401 Unauthorized`.
+6. Gọi `POST /api/auth/login` với một tài khoản mẫu, sao chép trường `token`, bấm **Authorize** trên Swagger và dán token (chỉ token, không thêm tiền tố `Bearer`).
+7. Với Cashier: `GET /api/categories/staff-pos` trả `200`; `GET /api/categories/admin-dashboard` trả `403`; `DELETE /api/customers/{id}` trả `403`.
+8. Đăng nhập lại bằng Admin và thay token trong **Authorize**: `GET /api/categories/admin-dashboard` và DELETE Customer hợp lệ được phép.
+9. Gửi POST Customer với `phoneNumber` sai định dạng hoặc `rewardPoints` âm; kết quả mong đợi `400 Bad Request`. Gửi số điện thoại đã tồn tại để kiểm tra `409 Conflict`.
 
 ### Chạy WinForms cùng API
 
 1. Trong Visual Studio, nhấp phải **Solution** → **Configure Startup Projects…**.
 2. Chọn **Multiple startup projects** và đặt **Action = Start** cho `MiniSupermarket.API` cùng `MiniSupermarket.WinForms`.
 3. Bấm **Apply** → **OK**, rồi nhấn **F5**.
-4. WinForms gọi API tại `https://localhost:7259/api/`; cần giữ API đang chạy.
-5. Form được chọn làm cửa sổ khởi động ở `MiniSupermarket.WinForms/Program.cs` hiện là `FormCategoryManagement`. Để chạy `FormCustomerManagement`, đổi `Application.Run(new FormCategoryManagement());` thành `Application.Run(new FormCustomerManagement());` rồi lưu và chạy lại. Mỗi lần chương trình hiện một form quản lý theo lựa chọn này.
+4. WinForms hiển thị `FormLogin` trước. Đăng nhập bằng `admin` / `123456` hoặc `cashier` / `123456`; token và vai trò được lưu trong `SessionManager`.
+5. Theo hướng dẫn chính của Buổi 2, đăng nhập thành công mở `FormCategoryManagement`. Các request Categories gửi JWT trong Authorization header.
+6. Phần mở rộng Customers yêu cầu chạy `FormCustomerManagement` sau đăng nhập. Để kiểm thử đúng phiên đã đăng nhập, trong `FormLogin.cs` tạm thay `new FormCategoryManagement()` bằng `new FormCustomerManagement()`, lưu và chạy lại. Form Customers gửi JWT, hiển thị vai trò hiện tại và khóa nút xóa khi vai trò không phải Admin.
 
-### Các thao tác giao diện
+### Tài khoản kiểm thử
 
-- Categories: tải danh sách, thêm, chọn dòng để sửa/xóa, tìm kiếm theo tên.
-- Customers: tải danh sách, thêm, chọn dòng để sửa/xóa, tìm kiếm theo tên hoặc số điện thoại.
-- Thử số điện thoại trùng trong form Customers: nhập số điện thoại đã có và bấm **Thêm**. API trả `409 Conflict`; form hiển thị thông báo thêm thất bại.
+- Admin: username `admin`, password `123456`.
+- Cashier: username `cashier`, password `123456`.
+
+Các tài khoản này chỉ là dữ liệu mẫu phục vụ bài thực hành, chưa dùng cơ sở dữ liệu người dùng thực tế.
 
 ## 👨‍💻 5. Thông tin sinh viên
 
