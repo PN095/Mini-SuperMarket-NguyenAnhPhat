@@ -1,10 +1,13 @@
 ﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations.Schema;
 
 namespace MiniSupermarket.API.Models
 {
-    // Lớp biểu diễn thực thể Khách hàng có kiểm tra dữ liệu đầu vào.
+    [Table("Customers")]
     public class Customer
     {
+        [Key]
+        [DatabaseGenerated(DatabaseGeneratedOption.Identity)]
         public int CustomerId { get; set; }
 
         [Required(ErrorMessage = "Họ và tên khách hàng không được để trống!")]
@@ -13,14 +16,17 @@ namespace MiniSupermarket.API.Models
 
         [Required(ErrorMessage = "Số điện thoại không được để trống!")]
         [RegularExpression(@"^0\d{9}$", ErrorMessage = "Số điện thoại phải gồm 10 chữ số và bắt đầu bằng số 0!")]
+        [Column(TypeName = "varchar(15)")]
         public string PhoneNumber { get; set; } = string.Empty;
 
-        [StringLength(250, ErrorMessage = "Địa chỉ không được vượt quá 250 ký tự!")]
+        [StringLength(200, ErrorMessage = "Địa chỉ không được vượt quá 200 ký tự!")]
         public string? Address { get; set; }
 
         [Range(0, 1000000, ErrorMessage = "Điểm tích lũy phải là số nguyên không âm!")]
         public int RewardPoints { get; set; } = 0;
 
+        [Required]
+        [StringLength(50)]
         public string MembershipRank { get; set; } = "Chuẩn";
     }
 }

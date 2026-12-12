@@ -28,8 +28,7 @@ public partial class FormLogin : Form
                 return;
             }
 
-            MessageBox.Show($"Đăng nhập thành công với quyền: {SessionManager.CurrentRole}", "Thông báo", MessageBoxButtons.OK, MessageBoxIcon.Information);
-            using var mainForm = new FormCategoryManagement();
+            using var mainForm = new FormMainMenu();
             Hide();
             mainForm.ShowDialog();
             Close();
