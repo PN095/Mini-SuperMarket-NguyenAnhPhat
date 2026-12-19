@@ -1,7 +1,7 @@
 # 🛒 HỆ THỐNG QUẢN LÝ SIÊU THỊ MINI (MINISUPERMARKET SYSTEM)
 
 **Môn học:** Lập trình Ứng dụng .NET Core (Mã môn: 229162)  
-**Bài thực hành:** Buổi 1–3 – RESTful Web API, WinForms Client, JWT, phân quyền, validation và SQL Server với EF Core Code-First
+**Bài thực hành:** Buổi 1–4 – RESTful Web API, WinForms Client, JWT/RBAC, Single-Form Shell và SQL Server với EF Core Code-First
 
 ## 🏗️ 1. Mô hình kiến trúc hệ thống
 
@@ -31,43 +31,48 @@ Solution hiện tại là `Mini-SuperMarket-NguyenAnhPhat.slnx`, nằm ở thư 
 Mini-SuperMarket-NguyenAnhPhat/
 ├── Mini-SuperMarket-NguyenAnhPhat.slnx
 ├── MiniSupermarket.API/
-│   ├── Controllers/
-│   │   ├── AuthController.cs
-│   │   ├── CategoriesController.cs
-│   │   ├── CustomersController.cs
-│   │   └── WeatherForecastController.cs
-│   ├── Data/
-│   │   └── SupermarketDbContext.cs
-│   ├── Migrations/
-│   ├── Models/
-│   │   ├── Category.cs
-│   │   ├── Customer.cs
-│   │   └── Product.cs
-│   ├── Properties/
-│   │   └── launchSettings.json
+│   ├── Controllers/ (Auth, Categories, Customers, Orders, Products, Users)
+│   ├── Data/SupermarketDbContext.cs
+│   ├── Migrations/ (database schema and sample data)
+│   ├── Models/ (Category, Customer, Order, OrderDetail, Product, SupermarketUser)
+│   ├── Properties/launchSettings.json
 │   ├── MiniSupermarket.API.csproj
 │   └── Program.cs
 ├── MiniSupermarket.WinForms/
-│   ├── FormLogin.cs
-│   ├── FormLogin.Designer.cs
-│   ├── FormMainMenu.cs
-│   ├── FormCategoryManagement.cs
-│   ├── FormCategoryManagement.Designer.cs
-│   ├── FormCustomerManagement.cs
-│   ├── FormCustomerManagement.Designer.cs
+│   ├── FormLogin.cs / FormLogin.Designer.cs
+│   ├── FormMainShell.cs
+│   ├── FormPOS.cs
+│   ├── FormCategoryManagement.cs / FormCategoryManagement.Designer.cs
+│   ├── FormProductManagement.cs
+│   ├── FormCustomerManagement.cs / FormCustomerManagement.Designer.cs
+│   ├── FormQuickReport.cs
+│   ├── FormUserManagement.cs
 │   ├── SessionManager.cs
-│   ├── MiniSupermarket.WinForms.csproj
-│   └── Program.cs
+│   └── MiniSupermarket.WinForms.csproj
 └── README.md
 ```
 
+### Kiến trúc WinForms Buổi 4
+
+- `FormMainShell` sử dụng bố cục Sidebar + Header + `panelMainContent` theo kiến trúc Single-Form.
+- Các Form con được nhúng bằng `TopLevel = false`, `FormBorderStyle = None` và `Dock = Fill`.
+- `FormPOS`, `FormCategoryManagement`, `FormProductManagement`, `FormCustomerManagement`, `FormUserManagement` và `FormQuickReport` là các màn hình nghiệp vụ động.
+
+| Vai trò | Màn hình mặc định | Form được phép mở | Bị chặn |
+|---|---|---|---|
+| Admin | FormCategoryManagement | POS, Danh mục, Sản phẩm, Khách hàng, Báo cáo, Tài khoản | Không |
+| Cashier | FormPOS | POS, Khách hàng | Danh mục, Sản phẩm, Báo cáo, Tài khoản |
+| Warehouse | FormProductManagement | Danh mục, Sản phẩm | POS, Khách hàng, Báo cáo, Tài khoản |
+
 ### Các phân hệ
 
-- **Đăng nhập:** `POST /api/auth/login` cấp JWT cho tài khoản mẫu `admin` hoặc `cashier` (mật khẩu mẫu: `123456`).
-- **Categories:** mọi endpoint yêu cầu JWT hợp lệ; CRUD và tìm kiếm dùng EF Core với SQL Server; `admin-dashboard` chỉ dành cho Admin, `staff-pos` dành cho Admin và Cashier.
-- **Customers:** dữ liệu được lưu trong SQL Server; đọc/tìm kiếm/thêm/sửa dành cho Admin và Cashier; xóa chỉ dành cho Admin. Model kiểm tra tên, số điện thoại, địa chỉ và điểm thưởng. Số điện thoại trùng bị từ chối bằng HTTP `409 Conflict` và có unique index trong database.
-- **Products:** model và bảng SQL Server có quan hệ khóa ngoại tới Categories; phân hệ CRUD sản phẩm là phần mở rộng tiếp theo.
-- Dữ liệu CRUD Categories và Customers được lưu bền vững qua các lần khởi động lại API.
+- **Đăng nhập:** `POST /api/auth/login` cấp JWT từ tài khoản được lưu trong SQL Server. Tên `admin` và `cashier` vẫn được hỗ trợ như bí danh cho `admin01` và `cashier01`.
+- **Categories:** yêu cầu JWT với vai trò Admin hoặc Warehouse; hỗ trợ CRUD và tìm kiếm qua EF Core.
+- **Customers:** đọc/tìm kiếm/thêm/sửa dành cho Admin và Cashier; xóa chỉ dành cho Admin. Dữ liệu được lưu trong SQL Server và được kiểm tra hợp lệ.
+- **Products:** Admin và Warehouse quản lý sản phẩm; Cashier có thể đọc sản phẩm phục vụ bán hàng. Mã vạch là duy nhất.
+- **Orders/POS:** Admin và Cashier được phép thanh toán; hệ thống kiểm tra tồn kho và lưu hóa đơn cùng chi tiết hóa đơn.
+- **Users:** chỉ Admin được xem, tạo tài khoản, đặt lại mật khẩu và khóa/mở khóa tài khoản.
+- **Báo cáo:** `GET /api/orders/summary?date=yyyy-MM-dd` chỉ dành cho Admin; trả về số hóa đơn, doanh thu và mặt hàng bán chạy trong ngày được chọn.
 
 ## 🚀 4. Chạy và kiểm thử
 
@@ -101,13 +106,12 @@ dotnet user-secrets set "JwtSettings:Secret" $secret --project .\MiniSupermarket
 
 5. `InitialCreateDatabase` tạo bảng Categories/Products và seed 5 danh mục. `AddCustomersTable` tạo bảng Customers, unique index cho số điện thoại và seed 3 khách hàng mẫu. Sau khi thay đổi model, tạo migration và chạy `database update` để đồng bộ schema.
 
-### Cách thực hiện Buổi 2: JWT, xác thực và phân quyền
+### Xác thực và phân quyền
 
-1. Cài các gói `Microsoft.AspNetCore.Authentication.JwtBearer` và `System.IdentityModel.Tokens.Jwt` cho project API. Các package đã được khai báo trong `.csproj`.
-2. `AuthController` cung cấp `POST /api/auth/login`. Tài khoản mẫu `admin` / `123456` nhận role `Admin`; `cashier` / `123456` nhận role `Cashier`.
-3. API xác minh JWT trong middleware. Thứ tự phải là `UseAuthentication()` trước `UseAuthorization()`. `CategoriesController` yêu cầu JWT; `admin-dashboard` chỉ dành cho Admin và `staff-pos` dành cho Admin/Cashier.
-4. `CustomersController` yêu cầu role Admin hoặc Cashier cho xem/tìm kiếm/thêm/sửa; riêng DELETE yêu cầu Admin. `Customer.cs` kiểm tra tên 2–100 ký tự, số điện thoại 10 chữ số bắt đầu bằng 0, địa chỉ tối đa 200 ký tự và điểm thưởng từ 0 đến 1.000.000. Customer CRUD truy vấn và lưu vào SQL Server qua EF Core.
-5. Khóa ký JWT không lưu trong repository. Trên máy phát triển mới, tạo khóa ngẫu nhiên và lưu bằng .NET User Secrets theo lệnh ở mục **Cấu hình khóa JWT** bên dưới.
+1. `AuthController` cung cấp `POST /api/auth/login`; API tạo JWT sau khi xác minh mật khẩu băm và trạng thái tài khoản trong SQL Server.
+2. API xác thực JWT bằng middleware; `UseAuthentication()` được gọi trước `UseAuthorization()`.
+3. Quyền truy cập API được kiểm soát theo vai trò, độc lập với việc ẩn/hiện menu WinForms. Ví dụ: endpoint Users và báo cáo chỉ dành cho Admin; checkout dành cho Admin/Cashier; quản lý sản phẩm và danh mục dành cho Admin/Warehouse.
+4. Khóa ký JWT không lưu trong repository. Trên máy phát triển mới, tạo và lưu khóa bằng .NET User Secrets theo hướng dẫn **Cấu hình khóa JWT**.
 
 ### Chạy Backend và kiểm tra Swagger
 
@@ -123,21 +127,23 @@ dotnet user-secrets set "JwtSettings:Secret" $secret --project .\MiniSupermarket
 8. Đăng nhập lại bằng Admin và thay token trong **Authorize**: `GET /api/categories/admin-dashboard` và DELETE Customer hợp lệ được phép.
 9. Gửi POST Customer với `phoneNumber` sai định dạng hoặc `rewardPoints` âm; kết quả mong đợi `400 Bad Request`. Gửi số điện thoại đã tồn tại để kiểm tra `409 Conflict`.
 
-### Chạy WinForms cùng API
+### Chạy và kiểm thử WinForms Buổi 4
 
-1. Đảm bảo SQL Server Express đang chạy và đã áp dụng migrations bằng `dotnet ef database update`.
-2. Trong Visual Studio, nhấp phải **Solution** → **Configure Startup Projects…**.
-3. Chọn **Multiple startup projects** và đặt **Action = Start** cho `MiniSupermarket.API` cùng `MiniSupermarket.WinForms`.
-4. Bấm **Apply** → **OK**, rồi nhấn **F5**.
-5. WinForms hiển thị `FormLogin` trước. Đăng nhập bằng `admin` / `123456` hoặc `cashier` / `123456`; token và vai trò được lưu trong `SessionManager`.
-6. Menu chính cho phép mở `FormCategoryManagement` hoặc `FormCustomerManagement`. Cả hai form gửi JWT tới API; thao tác CRUD được ghi vào SQL Server. Nút xóa khách hàng chỉ dành cho Admin.
+1. Đảm bảo SQL Server Express đang chạy, đã cấu hình JWT User Secrets và đã cập nhật database bằng `dotnet ef database update`.
+2. Trong Visual Studio, chọn **Configure Startup Projects…** → **Multiple startup projects**; đặt **Start** cho `MiniSupermarket.API` và `MiniSupermarket.WinForms`.
+3. Nhấn **F5**. Sau khi đăng nhập, `FormMainShell` hiển thị Sidebar và nạp màn hình mặc định theo vai trò.
+4. Thử từng vai trò và xác nhận các nút trên Sidebar, màn hình mặc định, quyền chuyển màn hình và đăng xuất đúng theo bảng RBAC ở trên.
+5. Đăng nhập Admin để kiểm tra quản lý tài khoản và báo cáo; Cashier để kiểm tra POS/khách hàng; Warehouse để kiểm tra danh mục/sản phẩm.
 
 ### Tài khoản kiểm thử
 
-- Admin: username `admin`, password `123456`.
-- Cashier: username `cashier`, password `123456`.
+Các tài khoản mẫu được seed vào database trong migration; mật khẩu ban đầu của tất cả tài khoản là `123456`.
 
-Các tài khoản này chỉ là dữ liệu mẫu phục vụ bài thực hành, chưa dùng cơ sở dữ liệu người dùng thực tế.
+| Username | Vai trò | Họ tên |
+|---|---|---|
+| `admin01`, `admin02`, `admin_backup`, `supervisor` | Admin | Quản trị / giám sát |
+| `cashier01`–`cashier06` | Cashier | Nhân viên thu ngân |
+| `ware01`–`ware05` | Warehouse | Nhân viên kho |
 
 ## 👨‍💻 5. Thông tin sinh viên
 

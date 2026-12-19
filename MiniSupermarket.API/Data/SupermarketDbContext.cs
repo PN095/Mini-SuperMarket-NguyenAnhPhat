@@ -12,6 +12,9 @@ namespace MiniSupermarket.API.Data
         public DbSet<Category> Categories { get; set; }
         public DbSet<Product> Products { get; set; }
         public DbSet<Customer> Customers { get; set; }
+        public DbSet<SupermarketUser> Users { get; set; }
+        public DbSet<Order> Orders { get; set; }
+        public DbSet<OrderDetail> OrderDetails { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -19,6 +22,12 @@ namespace MiniSupermarket.API.Data
 
             modelBuilder.Entity<Customer>()
                 .HasIndex(customer => customer.PhoneNumber)
+                .IsUnique();
+            modelBuilder.Entity<Product>()
+                .HasIndex(product => product.Barcode)
+                .IsUnique();
+            modelBuilder.Entity<SupermarketUser>()
+                .HasIndex(user => user.Username)
                 .IsUnique();
 
             modelBuilder.Entity<Category>().HasData(
@@ -34,6 +43,8 @@ namespace MiniSupermarket.API.Data
                 new Customer { CustomerId = 2, CustomerName = "Trần Thị B", PhoneNumber = "0918877665", MembershipRank = "Bạc", RewardPoints = 50 },
                 new Customer { CustomerId = 3, CustomerName = "Lê Văn C", PhoneNumber = "0983344556", MembershipRank = "Chuẩn", RewardPoints = 10 }
             );
+
+            modelBuilder.Entity<SupermarketUser>().HasData(SeedUserData.Users);
         }
     }
 }

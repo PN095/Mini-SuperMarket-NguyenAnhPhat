@@ -9,12 +9,23 @@ public static class SessionManager
 {
     public static string JwtToken { get; set; } = string.Empty;
     public static string CurrentRole { get; set; } = string.Empty;
+    public static string CurrentUsername { get; set; } = string.Empty;
+    public static string CurrentFullName { get; set; } = string.Empty;
+
+    public static void Clear()
+    {
+        JwtToken = string.Empty;
+        CurrentRole = string.Empty;
+        CurrentUsername = string.Empty;
+        CurrentFullName = string.Empty;
+        ApiClientService.Client.DefaultRequestHeaders.Authorization = null;
+    }
 }
 
 // Dịch vụ đăng nhập và gọi API có kèm JWT Bearer token.
 public static class ApiClientService
 {
-    private static readonly HttpClient _client = new()
+    public static HttpClient Client { get; } = new()
     {
         BaseAddress = new Uri("https://localhost:7259/api/")
     };
@@ -22,7 +33,7 @@ public static class ApiClientService
     public static async Task<bool> LoginAsync(string username, string password)
     {
         var loginObject = new { Username = username, Password = password };
-        using var response = await _client.PostAsJsonAsync("auth/login", loginObject);
+        using var response = await Client.PostAsJsonAsync("auth/login", loginObject);
         if (!response.IsSuccessStatusCode)
         {
             return false;
@@ -32,6 +43,9 @@ public static class ApiClientService
         using var document = JsonDocument.Parse(jsonString);
         SessionManager.JwtToken = document.RootElement.GetProperty("token").GetString() ?? string.Empty;
         SessionManager.CurrentRole = document.RootElement.GetProperty("role").GetString() ?? string.Empty;
+        SessionManager.CurrentUsername = document.RootElement.GetProperty("username").GetString() ?? username;
+        SessionManager.CurrentFullName = document.RootElement.GetProperty("fullName").GetString() ?? username;
+        Client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", SessionManager.JwtToken);
         return !string.IsNullOrWhiteSpace(SessionManager.JwtToken);
     }
 
@@ -39,7 +53,7 @@ public static class ApiClientService
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, endpoint);
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", SessionManager.JwtToken);
-        using var response = await _client.SendAsync(request);
+        using var response = await Client.SendAsync(request);
 
         if (response.IsSuccessStatusCode)
         {

@@ -28,10 +28,18 @@ public partial class FormLogin : Form
                 return;
             }
 
-            using var mainForm = new FormMainMenu();
+            using var mainForm = new FormMainShell();
             Hide();
             mainForm.ShowDialog();
-            Close();
+            if (string.IsNullOrWhiteSpace(SessionManager.JwtToken))
+            {
+                txtPass.Clear();
+                Show();
+            }
+            else
+            {
+                Close();
+            }
         }
         catch (HttpRequestException ex)
         {

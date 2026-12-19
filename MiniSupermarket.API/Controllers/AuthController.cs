@@ -1,8 +1,11 @@
-using Microsoft.AspNetCore.Mvc;
-using Microsoft.IdentityModel.Tokens;
+using System.Security.Cryptography;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.IdentityModel.Tokens;
+using MiniSupermarket.API.Data;
 
 namespace MiniSupermarket.API.Controllers;
 
@@ -11,29 +14,49 @@ namespace MiniSupermarket.API.Controllers;
 public class AuthController : ControllerBase
 {
     private readonly IConfiguration _configuration;
+    private readonly SupermarketDbContext _context;
 
-    public AuthController(IConfiguration configuration)
+    public AuthController(IConfiguration configuration, SupermarketDbContext context)
     {
         _configuration = configuration;
+        _context = context;
     }
 
-    // Endpoint đăng nhập: POST /api/auth/login.
     [HttpPost("login")]
-    public IActionResult Login([FromBody] LoginRequestDto request)
+    public async Task<IActionResult> Login([FromBody] LoginRequestDto request)
     {
-        if (request.Username == "admin" && request.Password == "123456")
+        var username = request.Username.Trim();
+        username = username switch { "admin" => "admin01", "cashier" => "cashier01", _ => username };
+        var user = await _context.Users.SingleOrDefaultAsync(item => item.Username == username);
+        if (user is null || !user.IsActive || !VerifyPassword(request.Password, user.PasswordHash))
         {
-            var token = GenerateJwtToken(request.Username, "Admin");
-            return Ok(new { success = true, token, role = "Admin" });
+            return Unauthorized(new { success = false, message = "Sai tài khoản hoặc mật khẩu, hoặc tài khoản đã bị khóa." });
         }
 
-        if (request.Username == "cashier" && request.Password == "123456")
+        var token = GenerateJwtToken(user.Username, user.Role);
+        return Ok(new { success = true, token, role = user.Role, username = user.Username, fullName = user.FullName });
+    }
+
+    private static bool VerifyPassword(string password, string storedHash)
+    {
+        var parts = storedHash.Split('$');
+        if (parts.Length != 4 || parts[0] != "PBKDF2-SHA256"
+            || !int.TryParse(parts[1], out var iterations))
         {
-            var token = GenerateJwtToken(request.Username, "Cashier");
-            return Ok(new { success = true, token, role = "Cashier" });
+            return false;
         }
 
-        return Unauthorized(new { success = false, message = "Sai tài khoản hoặc mật khẩu!" });
+        try
+        {
+            var salt = Convert.FromBase64String(parts[2]);
+            var expected = Convert.FromBase64String(parts[3]);
+            var actual = Rfc2898DeriveBytes.Pbkdf2(password, salt, iterations, HashAlgorithmName.SHA256, expected.Length);
+            return CryptographicOperations.FixedTimeEquals(actual, expected);
+        }
+        catch (FormatException)
+        {
+            return false;
+        }
     }
 
     private string GenerateJwtToken(string username, string role)
@@ -41,7 +64,6 @@ public class AuthController : ControllerBase
         var tokenHandler = new JwtSecurityTokenHandler();
         var secret = _configuration["JwtSettings:Secret"]
             ?? throw new InvalidOperationException("JWT secret is not configured.");
-        var key = Encoding.ASCII.GetBytes(secret);
         var tokenDescriptor = new SecurityTokenDescriptor
         {
             Subject = new ClaimsIdentity(new[]
@@ -51,12 +73,11 @@ public class AuthController : ControllerBase
             }),
             Expires = DateTime.UtcNow.AddHours(2),
             SigningCredentials = new SigningCredentials(
-                new SymmetricSecurityKey(key),
+                new SymmetricSecurityKey(Encoding.ASCII.GetBytes(secret)),
                 SecurityAlgorithms.HmacSha256Signature)
         };
 
-        var token = tokenHandler.CreateToken(tokenDescriptor);
-        return tokenHandler.WriteToken(token);
+        return tokenHandler.WriteToken(tokenHandler.CreateToken(tokenDescriptor));
     }
 }
 
